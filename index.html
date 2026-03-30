@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Leões de Março</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+  html, body { margin:0; padding:0; overflow:hidden; height:100%; touch-action: none; }
+  canvas { display:block; background:#87CEFA; }
+
+  #controls {
+    position:absolute; bottom:10px; left:50%; transform:translateX(-50%);
+    display:flex; gap:10px; z-index:1000;
+  }
+  .btn {
+    width:60px; height:60px; border-radius:10px;
+    background:rgba(50,50,50,0.7); color:white; font-size:24px;
+    display:flex; align-items:center; justify-content:center;
+    user-select:none; touch-action: manipulation;
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<div id="controls">
+  <div class="btn" id="left">←</div>
+  <div class="btn" id="up">↑</div>
+  <div class="btn" id="down">↓</div>
+  <div class="btn" id="right">→</div>
+  <div class="btn" id="attack">⚡</div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// =======================
+// REDIMENSIONAR CANVAS
+// =======================
+function resizeCanvas(){
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+// =======================
+// OBJETOS DO JOGO
+// =======================
+let player = { x: 50, y: canvas.height/2, size: 50, speed: 8 };
+const ataque = { x:0, y:0, width: 40, height: 15, active:false };
+const leoes = [];
+const totalLeoes = 5;
+let leoesRestantes = totalLeoes;
+let gameOver = false;
+
+// =======================
+// CRIAR LEÕES ESPALHADOS
+// =======================
+function spawnLeoes(){
+  leoes.length = 0;
+  for(let i=0; i<totalLeoes; i++){
+    const x = Math.random() * (canvas.width - 100) + 50;
+    const y = Math.random() * (canvas.height - 100) + 50;
+    leoes.push({ x, y, radius: 25 });
+  }
+}
+spawnLeoes();
+
+// =======================
+// CONTROLES TOUCH
+// =======================
+const keys = { up:false, down:false, left:false, right:false, attack:false };
+
+function bindTouch(id, keyName){
+  const btn = document.getElementById(id);
+  btn.addEventListener("touchstart", (e)=> { e.preventDefault(); keys[keyName]=true; if(keyName==='attack') shoot(); });
+  btn.addEventListener("touchend", (e)=> { e.preventDefault(); keys[keyName]=false; });
+}
+bindTouch('up','up');
+bindTouch('down','down');
+bindTouch('left','left');
+bindTouch('right','right');
+bindTouch('attack','attack');
+
+// =======================
+// CONTROLES TECLADO OPCIONAL
+// =======================
+document.addEventListener("keydown", e=>{
+  if(e.key==='ArrowUp') keys.up=true;
+  if(e.key==='ArrowDown') keys.down=true;
+  if(e.key==='ArrowLeft') keys.left=true;
+  if(e.key==='ArrowRight') keys.right=true;
+  if(e.key===' ') { keys.attack=true; shoot(); }
+});
+document.addEventListener("keyup", e=>{
+  if(e.key==='ArrowUp') keys.up=false;
+  if(e.key==='ArrowDown') keys.down=false;
+  if(e.key==='ArrowLeft') keys.left=false;
+  if(e.key==='ArrowRight') keys.right=false;
+  if(e.key===' ') keys.attack=false;
+});
+
+// =======================
+// COLISÃO
+// =======================
+function collides(a, b){
+  return a.x < b.x+b.radius*2 && a.x+a.width > b.x &&
+         a.y < b.y+b.radius*2 && a.y+a.height > b.y;
+}
+
+// =======================
+// ATUALIZAR LÓGICA
+// =======================
+function update(){
+  if(gameOver) return;
+
+  // Movimento
+  if(keys.left) player.x -= player.speed;
+  if(keys.right) player.x += player.speed;
+  if(keys.up) player.y -= player.speed;
+  if(keys.down) player.y += player.speed;
+
+  // Limites da tela
+  if(player.x<0) player.x=0;
+  if(player.y<0) player.y=0;
+  if(player.x+player.size>canvas.width) player.x=canvas.width-player.size;
+  if(player.y+player.size>canvas.height) player.y=canvas.height-player.size;
+
+  // Colisão com leões
+  leoes.forEach((leao, i)=>{
+    if(ataque.active && collides(ataque, leao)){
+      leoes.splice(i,1);
+      leoesRestantes--;
+    }
+  });
+
+  if(leoesRestantes<=0) gameOver=true;
+}
+
+// =======================
+// ATAQUE
+// =======================
+function shoot(){
+  if(!ataque.active){
+    ataque.active=true;
+    ataque.x = player.x + player.size;
+    ataque.y = player.y + player.size/2 - ataque.height/2;
+    setTimeout(()=> ataque.active=false, 150);
+  }
+}
+
+// =======================
+// DESENHAR LEÃO COM JUBA COMPLETA
+// =======================
+function drawLeao(leao){
+  ctx.fillStyle="orange";
+  ctx.beginPath();
+  ctx.arc(leao.x, leao.y, leao.radius,0,Math.PI*2);
+  ctx.fill();
+
+  // Juba (triângulos)
+  const spikes = 16;
+  const spikeLength = 10;
+  const centerX = leao.x;
+  const centerY = leao.y;
+  const radius = leao.radius;
+  ctx.fillStyle="orange";
+
+  for(let i=0;i<spikes;i++){
+    const angle = (i/spikes)*2*Math.PI;
+    const x1 = centerX + Math.cos(angle)*radius;
+    const y1 = centerY + Math.sin(angle)*radius;
+    const x2 = centerX + Math.cos(angle)*(radius+spikeLength);
+    const y2 = centerY + Math.sin(angle)*(radius+spikeLength);
+    const x3 = centerX + Math.cos(angle + 0.1)*(radius+spikeLength);
+    const y3 = centerY + Math.sin(angle + 0.1)*(radius+spikeLength);
+
+    ctx.beginPath();
+    ctx.moveTo(x1,y1);
+    ctx.lineTo(x2,y2);
+    ctx.lineTo(x3,y3);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// =======================
+// DESENHAR
+// =======================
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // LEGENDA
+  ctx.font="18px sans-serif";
+  ctx.fillStyle="green";
+  ctx.fillRect(10,10,20,20);
+  ctx.fillStyle="white";
+  ctx.fillText(" Jogador (quadrado)", 35,26);
+
+  ctx.fillStyle="orange";
+  ctx.fillRect(200,10,20,20);
+  ctx.fillStyle="white";
+  ctx.fillText(" Leão (bola com juba)", 225,26);
+
+  ctx.fillStyle="white";
+  ctx.fillText("Use os botões abaixo para mover e atacar!", 450,26);
+
+  // Player
+  ctx.fillStyle="green";
+  ctx.fillRect(player.x, player.y, player.size, player.size);
+
+  // Ataque
+  if(ataque.active){
+    ctx.fillStyle="yellow";
+    ctx.fillRect(ataque.x, ataque.y, ataque.width, ataque.height);
+  }
+
+  // Leões
+  leoes.forEach(drawLeao);
+
+  // Contador
+  ctx.fillStyle="white";
+  ctx.font="20px sans-serif";
+  ctx.fillText("Leões restantes: "+leoesRestantes, 10, 60);
+
+  // Texto final
+  if(gameOver){
+    ctx.fillStyle="rgba(0,0,0,0.7)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="white";
+    ctx.font="24px sans-serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+
+    const lines = [
+      "Parabéns!",
+      "Depois de ter matado os leões de março, bora comemorar!!!",
+      "Jantar especial no Outback.",
+      "Dia 02 de abril - quinta feira, às 18h.",
+      "Contamos com você!"
+    ];
+
+    lines.forEach((line,i)=>{
+      ctx.fillText(line, canvas.width/2, canvas.height/2 - 80 + i*40);
+    });
+  }
+}
+
+// =======================
+// LOOP PRINCIPAL
+// =======================
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// INICIAR JOGO
+loop();
+</script>
+</body>
+</html>
